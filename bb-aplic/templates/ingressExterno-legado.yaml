@@ -1,0 +1,33 @@
+{{- if and .Values.ingressExterno.enable -}}
+{{- if (eq (include "aplic.chartOverrideIngress" $) "1") -}}
+{{- $ingressClassAnnotationName := "kubernetes.io/ingress.class" -}}
+{{- $ingressClass := default (index .Values "ingressExterno" "annotations" "kubernetes.io/ingress.class") (include "aplic.ingressClassExternoFallback" $) -}}
+{{- $annotations := include "aplic.ingress-annotations" (dict "annotations" .Values.ingressExterno.annotations "ingressClassAnnotationName" $ingressClassAnnotationName "ingressClass" $ingressClass) -}}
+apiVersion: extensions/v1beta1
+kind: Ingress
+metadata:
+  name: {{ include "aplic.fullname" . }}-externo
+  labels:
+{{ include "aplic.labels" . | indent 4 }}
+    release.k8s.bb/ingress: externo
+    ingress.k8s.bb/class: {{ $ingressClass }}
+  annotations:
+{{ $annotations | indent 4 }}
+spec:
+  rules:
+  - host: {{ (default .Values.ingressExterno.hostname (include "aplic.hostnameFallback" $)) | quote }}
+    http:
+      paths:
+      {{- if .Values.ingressExterno.paths }}
+{{ toYaml .Values.ingressExterno.paths | indent 6 }}
+      {{- else }}
+      - backend:
+          serviceName: {{ template "aplic.fullname" . }}
+          servicePort: {{ .Values.ingressExterno.servicePort }}
+      {{- end }}
+{{- if .Values.ingressExterno.tls }}
+  tls:
+{{ include "aplic.ingressTls" (dict "tls" .Values.ingressExterno.tls "root" $) | indent 4}}
+{{- end -}}
+{{- end }}
+{{- end }}

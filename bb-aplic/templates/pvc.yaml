@@ -1,0 +1,18 @@
+{{- if and .Values.persistenceVolume.enable -}}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ .Values.persistenceVolume.persistentVolumeClaim }}
+  labels:
+{{ include "aplic.labels" . | indent 4 }}
+{{- if and .Values.persistenceVolume.backupEnable }}
+    backup.volume.k8s.bb/politica: {{ printf "%s-%s" .Values.persistenceVolume.storageClass .Values.persistenceVolume.backupPolicy | default "10d" }}
+{{- end }}
+spec:
+  accessModes:
+    - {{ .Values.persistenceVolume.accessMode | default "ReadWriteMany" }}
+  storageClassName: {{ .Values.persistenceVolume.storageClass }}
+  resources:
+    requests:
+      storage: {{ .Values.persistenceVolume.storageSize }}
+{{- end }}

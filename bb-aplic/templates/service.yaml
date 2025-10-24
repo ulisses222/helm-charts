@@ -1,0 +1,33 @@
+{{- if and .Values.service.enable -}}
+apiVersion: v1
+kind: Service
+metadata:
+{{- if .Values.service.name }}
+  name: {{ .Values.service.name }}
+{{- else }}
+  name: {{ include "aplic.fullname" . }}
+{{- end }}
+  labels:
+{{ include "aplic.labels" . | indent 4 }}
+{{- if .Values.serviceMonitor.labels }}
+{{ toYaml .Values.serviceMonitor.labels | indent 4 }}
+{{- end }}
+spec:
+  type: {{ .Values.service.type }}
+{{- if .Values.service.externalTrafficPolicy }}
+  externalTrafficPolicy: {{ .Values.service.externalTrafficPolicy }}
+{{- end }}
+{{- if .Values.service.sessionAffinity  }}
+  sessionAffinity: {{ .Values.service.sessionAffinity }}
+  sessionAffinityConfig:
+    clientIP:
+      timeoutSeconds: {{ .Values.service.sessionAffinityConfig.clientIP.timeoutSeconds }}
+{{- end }}
+  selector:
+    app: {{ include "aplic.name" . }}
+    release: {{ .Release.Name }}
+{{- if .Values.service.ports }}
+  ports:
+{{ toYaml .Values.service.ports | indent 4 }}
+{{- end -}}
+{{- end}}

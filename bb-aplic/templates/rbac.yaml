@@ -1,0 +1,70 @@
+{{ if (and (.Values.serviceMonitor.enable) (.Values.serviceMonitor.monitorNamespace))  }}
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ include "aplic.fullname" . }}
+  labels:
+{{ include "aplic.labels" . | indent 4 }}
+rules:
+- apiGroups:
+  - ""
+  resources:
+  - pods
+  - services
+  - endpoints
+  verbs:
+  - get
+  - list
+  - watch
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ include "aplic.fullname" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app: {{ .Release.Name }}
+    chart: {{ include "aplic.chart" . }}
+    release: {{ .Release.Name }}
+    heritage: {{ .Release.Service }}
+    release.k8s.bb/sigla: {{ include "aplic.sigla" . }}
+    release.k8s.bb/project: {{ include "aplic.project" . }}
+    release.k8s.bb/name: {{ .Release.Name }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ include "aplic.fullname" . }}
+subjects:
+- apiGroup: rbac.authorization.k8s.io
+  kind: Group
+  name: system:serviceaccounts:{{ .Values.serviceMonitor.monitorNamespace }}
+{{- end}}
+{{ if .Values.curio.enable }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: iibspt06
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app: {{ .Release.Name }}
+    chart: {{ include "aplic.chart" . }}
+    release: {{ .Release.Name }}
+    release.k8s.bb/sigla: {{ include "aplic.sigla" . }}
+    release.k8s.bb/project: {{ include "aplic.project" . }}
+    release.k8s.bb/name: {{ .Release.Name }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: iibspt06
+subjects:
+- apiGroup: rbac.authorization.k8s.io
+  kind: Group
+  name: iibspt06
+- apiGroup: rbac.authorization.k8s.io
+  kind: Group
+  name: keycloak_group://iibspt06
+- apiGroup: rbac.authorization.k8s.io
+  kind: Group
+  name: openldap_group://cn=iibspt06,ou=iib,ou=aplicacao,ou=grupos,ou=acesso,o=bb,c=br
+{{- end }}

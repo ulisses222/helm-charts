@@ -1,0 +1,313 @@
+# global:
+#   fallbackOptions:
+#     hostname: xyz-fallback.sigla.desenv.bb.com.br 
+#     ingressClassInterno: nginx-interno4 
+#     ingressClassExterno: nginx-externo5 
+
+alwaysRestartPods: true
+projetoPiloto: false
+multEnv: false
+service:
+  enable: false
+  # name: service-name
+  type: ClusterIP
+  # externalTrafficPolicy: "Cluster" # doc: https://kubernetes.io/docs/tutorials/services/source-ip/
+  ports: []
+  # - name: http
+  #   port: 80
+  #   targetPort: 8000
+  # sessionAffinity:  None
+  # sessionAffinityConfig:
+  #   clientIP:
+  #     timeoutSeconds: 600
+
+# Horizontal Pod Autoscaler
+# https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale/
+hpa:
+  enable: false
+  minReplicas: 1
+  maxReplicas: 5
+  memory: {}
+    # averageUtilization: 70
+  cpu: {}
+    #averageUtilization: 70
+
+deployment:
+  enable: false
+  imagePullSecrets: atfregistry
+  replicaCount: 0
+  extraLabels: {}
+    # key: value
+  containers:
+    #Informe apenas a Tag da sua imagem que está no ATF (atf.intranet.bb.com.br).
+    tag: "0.0.1"
+    imagePullPolicy: IfNotPresent
+    #command: ["/bin/sh -c ", "ls -l"]
+    environments: []
+    #- name: key
+    #  value: "value"
+    envFrom: []
+    #- configMapRef:
+    #    name: app-configmap
+    #- secretRef:
+    #    name: app-secret
+    ports: []
+    #  - name: http
+    #    containerPort: 8000
+    resources:
+      requests:
+        cpu: 100m         # Valor em millicores/millicpu (m)
+        memory: 250Mi     # Valor em megabyte (MiB)
+      limits:
+        cpu: 150m         # Valor em millicores/millicpu (m)
+        memory: 375Mi    # Valor em megabyte (MiB)
+    livenessProbe: {}
+      # exec:
+      #   command:
+      #     - cat
+      #     - /tmp/healthy
+      # initialDelaySeconds: 5
+      # periodSeconds: 5
+    readinessProbe: {}
+      # tcpSocket:
+      #   port: 3030
+      # initialDelaySeconds: 5
+      # periodSeconds: 10
+    volumeMounts: []
+    #- mountPath: /folder-aplic
+    #  name: folder
+  volumes: []
+  #- name: folder
+  #  emptyDir: {}
+  strategy:
+    type: RollingUpdate
+    # rollingUpdate:
+    #     maxSurge: 1
+    #     maxUnavailable: 0
+  nodeSelector: {}
+  # key: value
+  tolerations: []
+  #- key: "key"
+  #  operator: "Equal"
+  #  value: "value"
+  #  effect: "NoSchedule"
+  hostAliases: []
+  # serviceAccountName: service-account
+  initContainer:
+    enable: false
+    image: bb/psc/busybox #será concatenado à docker.binarios.intranet.bb.com.br
+    tag: "1.31.1"
+    imagePullPolicy: IfNotPresent
+    #command: [ "sh", "/tmp/cmd.sh" ]
+    environments: []
+    #- name: key
+    #  value: "value"
+    envFrom: []
+    #- configMapRef:
+    #    name: app-configmap
+    #- secretRef:
+    #    name: app-secret
+    resources:
+      requests:
+        cpu: 100m       # Valor em millicores/millicpu (m)
+        memory: 250Mi   # Valor em megabyte (MiB)
+      limits:
+        cpu: 150m       # Valor em millicores/millicpu (m)
+        memory: 375Mi   # Valor em megabyte (MiB)
+    volumeMounts: []
+    #- mountPath: /folder-aplic
+    #  name: data
+
+deploymentCanario:
+  enable: false
+  deploymentControle: false   # Criação do deployment de controle
+  imagePullSecrets: atfregistry
+  replicaCount: 1
+  extraLabels: {}
+    # key: value
+  containers:
+    tag: "0.0.2"
+    imagePullPolicy: IfNotPresent
+    # command: '[ "sh", "/tmp/cmd.sh" ]'
+    environments: []
+    envFrom: []
+    ports: []
+    livenessProbe: {}
+    readinessProbe: {}
+    resources:
+      requests:
+        cpu: 100m         # Valor em millicores/millicpu (m)
+        memory: 250Mi     # Valor em megabyte (MiB)
+      limits:
+        cpu: 150m         # Valor em millicores/millicpu (m)
+        memory: 375Mi    # Valor em megabyte (MiB)
+    volumeMounts: []
+  # serviceAccountName: service-account
+  volumes: []
+  nodeSelector: {}
+  tolerations: []
+  strategy: {}
+  hostAliases: []
+  initContainer:
+    enable: false
+    image: bb/psc/busybox # path da imagem dentro do docker.binarios.intranet.bb.com.br
+    tag: "1.31.1"
+    imagePullPolicy: IfNotPresent
+    #command: '[ "sh", "/tmp/cmd.sh" ]'
+    environments: []
+    envFrom: []
+    resources:
+      requests:
+        cpu: 100m       # Valor em millicores/millicpu (m)
+        memory: 200Mi   # Valor em megabyte (MiB)
+      limits:
+        cpu: 300m       # Valor em millicores/millicpu (m)
+        memory: 200Mi   # Valor em megabyte (MiB)
+    volumeMounts: []
+
+ingress:
+  enable: false
+  hostname: xyz.sigla.desenv.bb.com.br
+  path: "/"
+  pathType: Prefix
+  servicePort: 80
+  annotations:
+    kubernetes.io/ingress.class: nginx
+    nginx.ingress.kubernetes.io/proxy-connect-timeout: "30"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "1800"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "1800"
+  paths: []
+  # - path: /testpath
+  #   backend:
+  #     serviceName: test
+  #     servicePort: 80
+  # - path: /testpath2
+  #   backend:
+  #     serviceName: test
+  #     servicePort: 80
+  tls: []
+  # - secretName: secret-tls
+  #   hosts:
+  #   - xyz.sigla.desenv.bb.com.br
+
+ingressExterno:
+  enable: false
+  hostname: xyz.sigla.desenv.bb.com.br
+  path: "/"
+  # pathType: Prefix
+  servicePort: 80
+  annotations:
+    kubernetes.io/ingress.class: nginx-externo
+  paths: []
+  tls: []
+  # - secretName: secret-tls
+  #   hosts:
+  #   - xyz.sigla.desenv.bb.com.br
+
+serviceMonitor:
+  enable: false
+  monitorNamespace: #xyz-monitor
+  labels: {}
+    # sigla: xyz # sua sigla!
+  endpoints:  []
+    # - port: http
+    #   interval: 10s
+    #   path: /metrics
+  sampleLimit: 40000
+
+curio:
+  # Consulte a  versão do curió mais estável em https://fontes.intranet.bb.com.br/iib/publico/iib-container/iib-curio/iib-curio/-/wikis/home
+  enable: false
+  tag: 0.5.1
+  environments: []
+  #- name: key
+  #  value: "value"
+  resources:
+    requests:
+      cpu: 350m       # Valor em millicores/millicpu (m)
+      memory: 250Mi   # Valor em megabyte (MiB)
+    limits:
+      cpu: 450m       # Valor em millicores/millicpu (m)
+      memory: 375Mi  # Valor em megabyte (MiB)
+  livenessProbe:
+    initialDelaySeconds: 60
+    httpGet:
+      path: /health/live
+      port: 8081
+    periodSeconds: 20
+    timeoutSeconds: 5
+    failureThreshold: 6
+    successThreshold: 1
+  readinessProbe:
+    initialDelaySeconds: 120
+    httpGet:
+      path: /health/ready
+      port: 8081
+    periodSeconds: 20
+    timeoutSeconds: 5
+    failureThreshold: 6
+    successThreshold: 1
+  volumeMounts: []
+    # - mountPath: /folder-aplic
+    #   name: folder
+  volumes: []
+    # - name: folder
+    #   emptyDir: {}
+
+persistenceVolume:
+  enable: false
+  persistentVolumeClaim: pvc-name
+  storageClass: nas-client
+  storageSize: 1Gi
+  accessMode: ReadWriteOnce
+  backupEnable: true  # [true|false]
+  backupPolicy: 10d   # [10d|2d]
+
+configMaps:
+#   - name: configmap1
+#     data:
+#       file1.sh: |
+#         #!/usr/bin/env bash
+#         echo "Hello world"
+#       file2.ini: |
+#         [BBAPLIC]
+#         Name = bb-aplic
+#         Company = Banco do Brasil S.A.
+#         [bb.com.br]
+#         Team = bb-cloud
+#   - name: configmap2
+#     data:
+#       file3.yaml: |
+#         struct1:
+#           name: bb-aplic
+#           company: Banco do Brasil S.A.
+#         struct2:
+#           team: bb-cloud
+
+# Lista de conectividade da aplicação
+conectividade: []
+#   - nome: api-xpto                # Nome da conectividade
+#     destino:                      # Lista de destinos que a sua aplicação deve ter acesso.
+#       - url: api.xpto.bb.com.br   # URL ou ip de destino
+#         protocolo: tcp            # Protocolo (TCP ou UDP)
+#         porta:                    # Lista de portas
+#           - 443
+#           - 80
+#       - url: 127.0.0.1
+#         protocolo: tcp
+#         porta:
+#           - 80
+#   - nome: ldap-des
+#     destino:
+#       - url: ldp0pb1.bb.com.br
+#         protocolo: tcp
+#         porta:
+#           - 636
+
+# Processamento com feature de CPU AVX
+processamentoAVX: false
+
+# Processamento com feature de GPU
+processamentoGPU: false
+# processamentoGPUCorePercent: 10
+processamentoGPUmem: 3    # Qtd de vcuda-memory / 1 vcuda-memory = 256MiB

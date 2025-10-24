@@ -1,0 +1,21 @@
+apiVersion: v2
+appVersion: 5.9.2
+description: Chart default de aplicações BB
+home: https://fontes.intranet.bb.com.br/psc/publico/psc_chart-bb-aplic
+icon: http://atf.intranet.bb.com.br/artifactory/bb-binarios-local/psc/bb.png
+keywords:
+- default application
+- bb application
+maintainers:
+- email: josecastro@bb.com.br
+  name: José Ricardo Mendes Castro
+- email: bruno.figueira@bb.com.br
+  name: Bruno Santos Figueira
+- email: muller.rafael@bb.com.br
+  name: Rafael Muller Goncalves
+- email: igorcezar@bb.com.br
+  name: Igor Cezar da Silva
+- email: edusouzaxx@bb.com.br
+  name: Eduardo Cardoso de Souza
+name: bb-aplic
+version: 5.9.2

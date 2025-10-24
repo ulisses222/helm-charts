@@ -1,0 +1,63 @@
+{{- if and .Values.ingressExterno.enable -}}
+{{- if not (eq (include "aplic.chartOverrideIngress" $) "1") -}}
+{{- $ingressClassAnnotationName := "kubernetes.io/ingress.class" -}}
+{{- $ingressClass := default (index .Values "ingressExterno" "annotations" "kubernetes.io/ingress.class") (include "aplic.ingressClassExternoFallback" $) -}}
+{{- $annotations := include "aplic.ingress-annotations" (dict "annotations" .Values.ingressExterno.annotations "ingressClassAnnotationName" $ingressClassAnnotationName "ingressClass" $ingressClass) -}}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "aplic.fullname" . }}-externo
+  labels:
+{{ include "aplic.labels" . | indent 4 }}
+    release.k8s.bb/ingress: externo
+    ingress.k8s.bb/class: {{ $ingressClass }}
+    chart.k8s.bb/modificado: "versao-ingress"
+  annotations:
+{{ $annotations | indent 4 }}
+spec:
+  rules:
+  - host: {{ (default .Values.ingressExterno.hostname (include "aplic.hostnameFallback" $)) | quote }}
+    http:
+      paths:
+      {{- if .Values.ingressExterno.paths }}
+      {{- range $k, $v := .Values.ingressExterno.paths }}
+      {{- $serviceName := "" }}
+      {{- $servicePort := "" }}
+      - path: {{ $v.path | quote }}
+        pathType: {{ default "Prefix" $v.pathType }}
+        backend:
+          service:
+            {{- if hasKey $v.backend "serviceName" }}
+            {{- $serviceName = $v.backend.serviceName }}
+            {{- $servicePort = $v.backend.servicePort }}
+            {{- else }}
+            {{- $serviceName = $v.backend.service.name }}
+            {{- $servicePort = $v.backend.service.port.number }}
+            {{- end }}
+            name: {{ $serviceName  }}
+            port: 
+              {{- if (eq (int $servicePort) 0) }}
+              name: {{ $servicePort }}
+              {{- else }}
+              number: {{ $servicePort }}
+              {{- end }}
+      {{- end}}
+      {{- else }}
+      - path: {{ default "/" .Values.ingressExterno.path | quote }}
+        pathType: {{ default "Prefix" .Values.ingress.pathType }}
+        backend:
+          service:
+            name: {{ template "aplic.fullname" . }}
+            port: 
+            {{- if eq (int .Values.ingressExterno.servicePort) 0 }}
+              name: {{ .Values.ingressExterno.servicePort }}
+            {{- else }}
+              number: {{ .Values.ingressExterno.servicePort }}
+            {{- end }}
+      {{- end }}
+{{- if .Values.ingressExterno.tls }}
+  tls:
+{{ include "aplic.ingressTls" (dict "tls" .Values.ingressExterno.tls "root" $) | indent 4}}
+{{- end -}}
+{{- end }}
+{{- end }}

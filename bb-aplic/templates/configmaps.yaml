@@ -1,0 +1,17 @@
+{{- if .Values.configMaps -}}
+{{- $labels := (include "aplic.labels" . ) -}}
+apiVersion: v1
+kind: List
+metadata:
+items:
+{{- range .Values.configMaps }}
+- apiVersion: v1
+  kind: ConfigMap
+  metadata:
+    name: {{ .name }}
+    labels:
+{{ $labels | indent 6 }}
+  data:
+{{ toYaml .data | indent 4 }}
+{{- end }}
+{{- end }}

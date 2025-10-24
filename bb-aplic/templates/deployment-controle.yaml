@@ -1,0 +1,367 @@
+{{ $percentualIncremento := 10 }}
+{{ $quarentena := default false .Values.pscQuarentena }}
+{{ $priorityClass := include "aplic.priorityClass" . }}
+
+{{- if and .Values.deploymentCanario.enable .Values.deploymentCanario.deploymentControle -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "aplic.fullname" . }}-controle
+{{- if .Values.curio.enable }}
+  annotations:
+    release.k8s.bb/curio: {{ include "aplic.annotationsOperacoesCurioJson" . }}
+{{- end }}
+  labels:
+{{ include "aplic.labels" . | indent 4 }}
+    release.k8s.bb/deploy: controle
+{{- if .Values.deploymentCanario.extraLabels }}
+{{ toYaml .Values.deploymentCanario.extraLabels | indent 4 }}
+{{- end }}
+{{- include "aplic.labelsOperacoesCurio" . }}
+spec:
+  revisionHistoryLimit: 0
+{{- if and .Values.deploymentCanario.replicaCount (eq .Values.hpa.enable false) }}
+  replicas: {{ .Values.deploymentCanario.replicaCount }}
+{{- end }}
+{{- if eq (include "aplic.enableHostNetwork" .) "true"}}
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 1
+      maxSurge: 0
+{{- else }}
+{{- if eq (include "aplic.desativaDelayRandomico" .) "false"}}
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+{{- else }}
+{{- if .Values.deployment.strategy }}
+  strategy:
+{{ toYaml .Values.deployment.strategy | indent 4 }}
+{{- end }}
+{{- end }}
+{{- end }}
+  selector:
+    matchLabels:
+{{ include "aplic.selector.matchlabels" . | indent 6 }}
+      release.k8s.bb/deploy: controle
+  template:
+    metadata:
+      labels:
+{{ include "aplic.labels.pod" . | indent 8 }}
+        release.k8s.bb/deploy: controle
+      annotations:
+        {{- if and .Values.alwaysRestartPods }}
+        release.k8s.bb/restartedAt: {{ dateInZone "2006-01-02T15:04:05" (now) "UTC"}}
+        {{- end }}
+        pod.k8s.bb/restartedAt: ""
+        kubectl.kubernetes.io/restartedAt: ""
+        {{- if and .Values.processamentoGPU }}
+        tencent.com/vcuda-core-limit: "{{ include "aplic.vcuda-core-limit" . }}"
+        {{- end }}
+        {{- if .Values.conectividade }}
+        pod.k8s.bb/conectividade: '{{ toJson .Values.conectividade }}'
+        {{- end }}
+    spec:
+{{- if eq (include "aplic.enableHostNetwork" .) "true"}}
+      hostNetwork: true
+{{- end }}
+{{- if .Values.deploymentCanario.hostAliases }}
+      hostAliases:
+{{ toYaml .Values.deploymentCanario.hostAliases | indent 6 }}
+{{- end }}
+{{- if .Values.deploymentCanario.serviceAccountName }}
+      serviceAccountName: {{ .Values.deploymentCanario.serviceAccountName }}
+{{- end }}
+{{- if .Values.deploymentCanario.imagePullSecrets }}
+      imagePullSecrets:
+        - name: {{ .Values.deploymentCanario.imagePullSecrets }}
+{{- end }}
+      initContainers:
+{{- if eq (include "aplic.desativaDelayRandomico" .) "false"}}
+      - name: init-randomico
+        image: {{ include "aplic.registry.default" . }}/bb/psc/busybox:1.31.1
+        imagePullPolicy: IfNotPresent
+        command: ["sh", "-c", "{{ include "gerarComandoNumeroRandomico" . }}"]
+        resources:
+          requests:
+            cpu: 100m       # Valor em millicores/millicpu (m)
+            memory: 200Mi   # Valor em megabyte (MiB)
+          limits:
+            cpu: 300m       # Valor em millicores/millicpu (m)
+            memory: 200Mi   # Valor em megabyte (MiB)
+{{- end }}
+{{- if .Values.deploymentCanario.initContainer.enable }}
+      - name: init-{{ .Release.Name | trunc 58 | trimSuffix "-" }}
+        image: {{ include "aplic.imagem.init" . }}
+        imagePullPolicy: "{{ .Values.deploymentCanario.initContainer.imagePullPolicy }}"
+        {{- if .Values.deploymentCanario.initContainer.command }}
+        command: {{- range .Values.deploymentCanario.initContainer.command }}
+        - {{.}}
+        {{- end }}
+        {{- end }}
+        env:
+        - name: APP_NAME
+          value: {{ .Release.Name }}
+        {{- if and .Values.processamentoGPU }}
+        - name: TF_FORCE_GPU_ALLOW_GROWTH
+          value: "true"
+        {{- end }}
+        {{- if .Values.deploymentCanario.initContainer.environments }}
+{{ toYaml .Values.deploymentCanario.initContainer.environments | indent 8 }}
+        {{- end }}
+        {{- if .Values.deploymentCanario.initContainer.envFrom }}
+        envFrom:
+{{ toYaml .Values.deploymentCanario.initContainer.envFrom | indent 8 }}
+        {{- end }}
+        {{- if .Values.deploymentCanario.initContainer.resources }}
+        resources:
+          requests:
+{{- if (include "aplic.defineCPURequestMinimo" .) }}
+            cpu: {{ include "aplic.defineCPURequestMinimo" . }}
+{{- else }}
+            cpu: {{ .Values.deploymentCanario.initContainer.resources.requests.cpu }}
+{{- end }}
+{{- if (include "aplic.defineMemoryRequestMinimo" .) }}
+            memory: {{ include "aplic.defineMemoryRequestMinimo" . }}
+{{- else }}
+            memory: {{ .Values.deploymentCanario.initContainer.resources.requests.memory }}
+{{- end }}
+          limits:
+{{- if eq (include "aplic.desativaCPULimit" .) "true"}}
+{{- else}}
+{{- if (include "aplic.defineAppCPULimit" .) }}
+            cpu: {{ include "aplic.defineAppCPULimit" . }}
+{{- else }}
+            {{- if ge (int (.Values.deploymentCanario.initContainer.resources.requests.cpu | replace "m" "")) (int (.Values.deploymentCanario.initContainer.resources.limits.cpu | replace "m" ""))}}
+            cpu: {{ include "calcularLimite" (dict "valor" .Values.deploymentCanario.initContainer.resources.requests.cpu "percentual" $percentualIncremento) }}m
+            {{- else}}
+            cpu: {{ .Values.deploymentCanario.initContainer.resources.limits.cpu }}
+            {{- end}}
+{{- end}}
+{{- end}}
+            {{- if ge (int (.Values.deploymentCanario.initContainer.resources.requests.memory | replace "Mi" "")) (int (.Values.deploymentCanario.initContainer.resources.limits.memory | replace "Mi" "")) }}
+            memory: {{ include "calcularLimite" (dict "valor" .Values.deploymentCanario.initContainer.resources.requests.memory "percentual" $percentualIncremento) }}Mi
+            {{- else}}
+            memory: {{ .Values.deploymentCanario.initContainer.resources.limits.memory }}
+            {{- end}}
+{{- if and .Values.processamentoGPU }}
+            tencent.com/vcuda-core: {{default 10 .Values.processamentoGPUCorePercent }}
+            tencent.com/vcuda-memory: {{ .Values.processamentoGPUmem }}
+{{- end }}
+        {{- end }}
+        {{- if .Values.deploymentCanario.initContainer.volumeMounts }}
+        volumeMounts:
+{{ toYaml .Values.deploymentCanario.initContainer.volumeMounts | indent 8 }}
+        {{- end }}
+{{- end }}
+{{- if  (.Values.global).affinity }}
+      affinity:
+        {{- toYaml .Values.global.affinity | nindent 8 }}
+{{- else }}     
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+          - podAffinityTerm:
+              labelSelector:
+                matchExpressions:
+                - key: release
+                  operator: In
+                  values:
+                  - {{ .Release.Name }}
+              topologyKey: kubernetes.io/hostname
+            weight: 100
+      nodeSelector:
+        papel.node.k8s.bb/worker: "true"
+        {{- if $quarentena }}
+        papel.node.k8s.bb/quarentena: "true"
+        {{- end }}
+        {{- if .Values.processamentoAVX }}
+        feature.node.k8s.bb/avx: "true"
+        {{- end }}
+        {{- if .Values.processamentoGPU }}
+        feature.node.k8s.bb/gpu: "true"
+        {{- end }}
+        {{- if .Values.persistenceVolume.enable }}
+        feature.node.k8s.bb/{{ .Values.persistenceVolume.storageClass }}: "true"
+        {{- end }}
+        {{- if and .Values.deploymentCanario.nodeSelector (eq $quarentena false) }}
+{{ toYaml .Values.deploymentCanario.nodeSelector | indent 8 }}
+        {{- end }}
+{{- end }}
+      tolerations:
+{{- if (.Values.global).tolerations }}
+  {{- toYaml .Values.global.tolerations | nindent 6 }}
+{{- else }}
+      - effect: "NoSchedule"
+        key: "papel.node.k8s.bb/worker"
+        operator: Equal
+        value: "true"
+      {{- if $quarentena }}
+      - effect: "NoSchedule"
+        key: "papel.node.k8s.bb/quarentena"
+        operator: Equal
+        value: "true"
+      {{- end }}
+      {{- if and .Values.processamentoGPU }}
+      - effect: "NoSchedule"
+        key: "feature.node.k8s.bb/gpu"
+        operator: Equal
+        value: "true"
+      {{- end }}
+      {{- if and .Values.deploymentCanario.tolerations }}
+        {{- toYaml .Values.deploymentCanario.tolerations | nindent 6 }}
+      {{- end }}
+{{- end }}
+{{- if ne $priorityClass "false" }}
+      priorityClassName: {{ $priorityClass }}
+{{- end }}
+      containers:
+{{- if .Values.curio.enable }}
+      - name: curio-sidecar-controle
+        image: {{ include "aplic.imagem.curio" . }}
+        imagePullPolicy: "IfNotPresent"
+{{- if .Values.curio.environments }}
+        env:
+{{ toYaml .Values.curio.environments | indent 10 }}
+{{- end }}
+{{- if .Values.curio.resources }}
+        resources:
+          requests:
+{{- if (include "aplic.defineCPURequestMinimo" .) }}
+            cpu: {{ include "aplic.defineCPURequestMinimo" . }}
+{{- else }}
+            cpu: {{ .Values.curio.resources.requests.cpu }}
+{{- end }}
+{{- if (include "aplic.defineMemoryRequestMinimo" .) }}
+            memory: {{ include "aplic.defineMemoryRequestMinimo" . }}
+{{- else }}
+            memory: {{ .Values.curio.resources.requests.memory }}
+{{- end }}
+          limits:
+{{- if eq (include "aplic.desativaCPULimit" .) "true"}}
+{{- else}}
+{{- if (include "aplic.defineCurioCPULimit" .) }}
+            cpu: {{ include "aplic.defineCurioCPULimit" . }}
+{{- else }}
+            {{- if ge (int (.Values.curio.resources.requests.cpu | replace "m" "")) (int (.Values.curio.resources.limits.cpu | replace "m" ""))}}
+            cpu: {{ include "calcularLimite" (dict "valor" .Values.curio.resources.requests.cpu "percentual" $percentualIncremento) }}m
+            {{- else}}
+            cpu: {{ .Values.curio.resources.limits.cpu }}
+            {{- end}}
+{{- end}}
+{{- end}}
+            {{- if ge (int (.Values.curio.resources.requests.memory | replace "Mi" "")) (int (.Values.curio.resources.limits.memory | replace "Mi" "")) }}
+            memory: {{ include "calcularLimite" (dict "valor" .Values.curio.resources.requests.memory "percentual" $percentualIncremento) }}Mi
+            {{- else}}
+            memory: {{ .Values.curio.resources.limits.memory }}
+            {{- end}}
+{{- end }}
+{{- if .Values.curio.livenessProbe }}
+        livenessProbe:
+{{ toYaml .Values.curio.livenessProbe | indent 10 }}
+{{- end }}
+{{- if .Values.curio.readinessProbe }}
+        readinessProbe:
+{{ toYaml .Values.curio.readinessProbe | indent 10 }}
+{{- end }}
+        ports:
+        - name: http-sidecar
+          containerPort: 8081
+{{- if .Values.curio.volumeMounts }}
+        volumeMounts:
+{{ toYaml .Values.curio.volumeMounts | indent 8 }}
+{{- end }}
+{{- end }}
+      - name: {{ .Release.Name }}-controle
+        image: {{ include "aplic.imagem.app" . }}
+{{- if .Values.deploymentCanario.containers.securityContext }}
+        securityContext:
+{{- if (ge (.Values.deploymentCanario.containers.securityContext.runAsUser | int) 0) }}
+          runAsUser: {{ .Values.deploymentCanario.containers.securityContext.runAsUser }}
+{{- end }}
+{{- end }}
+        imagePullPolicy: "{{ .Values.deploymentCanario.containers.imagePullPolicy }}"
+        {{- if .Values.deploymentCanario.containers.command }}
+        command: {{- range .Values.deploymentCanario.containers.command }}
+        - {{.}}
+        {{- end }}
+        {{- end }}
+{{- if .Values.deploymentCanario.containers.livenessProbe }}
+        livenessProbe:
+{{ toYaml .Values.deploymentCanario.containers.livenessProbe | indent 10 }}
+{{- end }}
+{{- if .Values.deploymentCanario.containers.readinessProbe }}
+        readinessProbe:
+{{ toYaml .Values.deploymentCanario.containers.readinessProbe | indent 10 }}
+{{- end }}
+{{- if .Values.deploymentCanario.containers.resources }}
+        resources:
+          requests:
+{{- if (include "aplic.defineCPURequestMinimo" .) }}
+            cpu: {{ include "aplic.defineCPURequestMinimo" . }}
+{{- else }}
+            cpu: {{ .Values.deploymentCanario.containers.resources.requests.cpu }}
+{{- end }}
+{{- if (include "aplic.defineMemoryRequestMinimo" .) }}
+            memory: {{ include "aplic.defineMemoryRequestMinimo" . }}
+{{- else }}
+            memory: {{ .Values.deploymentCanario.containers.resources.requests.memory }}
+{{- end }}
+          limits:
+{{- if eq (include "aplic.desativaCPULimit" .) "true"}}
+{{- else}}
+{{- if (include "aplic.defineAppCPULimit" .) }}
+            cpu: {{ include "aplic.defineAppCPULimit" . }}
+{{- else }}
+            {{- if ge (int (.Values.deploymentCanario.containers.resources.requests.cpu | replace "m" "")) (int (.Values.deploymentCanario.containers.resources.limits.cpu | replace "m" ""))}}
+            cpu: {{ include "calcularLimite" (dict "valor" .Values.deploymentCanario.containers.resources.requests.cpu "percentual" $percentualIncremento) }}m
+            {{- else}}
+            cpu: {{ .Values.deploymentCanario.containers.resources.limits.cpu }}
+            {{- end}}
+{{- end}}
+{{- end}}
+            {{- if ge (int (.Values.deploymentCanario.containers.resources.requests.memory | replace "Mi" "")) (int (.Values.deploymentCanario.containers.resources.limits.memory | replace "Mi" "")) }}
+            memory: {{ include "calcularLimite" (dict "valor" .Values.deploymentCanario.containers.resources.requests.memory "percentual" $percentualIncremento) }}Mi
+            {{- else}}
+            memory: {{ .Values.deploymentCanario.containers.resources.limits.memory }}
+            {{- end}}
+{{- if and .Values.processamentoGPU }}
+            tencent.com/vcuda-core: {{default 10 .Values.processamentoGPUCorePercent }}
+            tencent.com/vcuda-memory: {{ .Values.processamentoGPUmem }}
+{{- end }}
+{{- end }}
+        env:
+          - name: APP_NAME
+            value: {{ .Release.Name }}
+          {{- if and .Values.processamentoGPU }}
+          - name: TF_FORCE_GPU_ALLOW_GROWTH
+            value: "true"
+          {{- end }}
+{{- if .Values.deploymentCanario.containers.environments }}
+{{ toYaml .Values.deploymentCanario.containers.environments | indent 10 }}
+{{- end }}
+{{- if .Values.deploymentCanario.containers.envFrom }}
+        envFrom:
+{{ toYaml .Values.deploymentCanario.containers.envFrom | indent 10 }}
+{{- end }}
+{{- if .Values.deploymentCanario.containers.ports }}
+        ports:
+{{ toYaml .Values.deploymentCanario.containers.ports | indent 10 }}
+{{- end }}
+{{- if .Values.deploymentCanario.containers.volumeMounts }}
+        volumeMounts:
+{{ toYaml .Values.deploymentCanario.containers.volumeMounts | indent 8 }}
+{{- end }}
+{{- if or .Values.deploymentCanario.volumes (and .Values.curio.enable .Values.curio.volumes) }}
+      volumes:
+{{- if .Values.deploymentCanario.volumes }}
+{{ toYaml .Values.deploymentCanario.volumes | indent 6 }}
+{{- end }}
+{{- if and .Values.curio.enable .Values.curio.volumes }}
+{{ toYaml .Values.curio.volumes | indent 6  }}
+{{- end }}
+{{- end }}
+{{- end}}
